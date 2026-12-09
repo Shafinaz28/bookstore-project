@@ -15,7 +15,7 @@ const register = async (req, res) => {
     }
 
     // EMAIL VALIDATION
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // Simple email regex for validation
 
     if (!emailRegex.test(email)) {
       return res.status(400).json({
