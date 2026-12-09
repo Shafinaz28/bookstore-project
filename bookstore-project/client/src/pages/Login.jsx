@@ -9,9 +9,9 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
@@ -19,24 +19,29 @@ export default function Login() {
       await login(form.email, form.password);
       navigate("/");
     } catch (err) {
-      setError(err.response?.data?.message || "Login failed");
+      setError(err.response?.data?.message || `Login failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto mt-10 max-w-sm space-y-4 rounded bg-white p-6 shadow">
-      <h1 className="text-2xl font-bold">Login</h1>
-      {error && <p className="rounded bg-red-100 p-2 text-sm text-red-700">{error}</p>}
-      <input name="email" type="email" placeholder="Email" value={form.email}
-        onChange={handleChange} className="w-full rounded border p-2" required />
-      <input name="password" type="password" placeholder="Password" value={form.password}
-        onChange={handleChange} className="w-full rounded border p-2" required />
-      <button disabled={loading} className="w-full rounded bg-slate-800 p-2 text-white disabled:opacity-50">
-        {loading ? "Logging in..." : "Login"}
+    <form onSubmit={submit} className="mx-auto mt-6 max-w-md space-y-4 rounded-lg bg-white p-8 shadow-sm ring-1 ring-slate-200">
+      <h1 className="font-serif text-3xl font-bold">Welcome back</h1>
+      <p className="text-sm text-slate-500">Log in to see your cart and orders.</p>
+      {error && <p className="rounded bg-red-100 p-3 text-sm text-red-700">{error}</p>}
+      <div>
+        <label className="mb-1 block text-sm font-semibold">Email</label>
+        <input name="email" type="email" value={form.email} onChange={change} className="w-full rounded border border-slate-300 p-2.5" required />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-semibold">Password</label>
+        <input name="password" type="password" value={form.password} onChange={change} className="w-full rounded border border-slate-300 p-2.5" required />
+      </div>
+      <button disabled={loading} className="w-full rounded-full bg-brand py-3 font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
+        {loading ? "Logging in..." : "Log in"}
       </button>
-      <p className="text-sm">No account? <Link to="/register" className="text-blue-600">Register</Link></p>
+      <p className="text-center text-sm">New here? <Link to="/register" className="font-semibold text-brand">Create an account</Link></p>
     </form>
   );
 }

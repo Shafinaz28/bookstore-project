@@ -70,10 +70,11 @@ export default function Header() {
       </div>
 
       <nav className="bg-brand">
-        <div className="mx-auto flex max-w-6xl px-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap px-4">
           <NavLink to="/" end className={navClass}>Home</NavLink>
           {user && <NavLink to="/cart" className={navClass}>Cart</NavLink>}
           {user && <NavLink to="/orders" className={navClass}>My orders</NavLink>}
+          {user?.role === "admin" && <NavLink to="/admin/books" className={navClass}>Manage books</NavLink>}
         </div>
       </nav>
     </header>
