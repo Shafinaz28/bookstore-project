@@ -12,8 +12,13 @@ pool
 
     client.release();
 
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`🚀 Server is running on http://localhost:${PORT}`);
+    });
+
+    server.on("error", (error) => {
+      console.error("❌ Could not start server:", error.message);
+      process.exit(1);
     });
   })
   .catch((error) => {
