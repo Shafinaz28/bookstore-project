@@ -7,7 +7,7 @@ import { money } from "../utils/format";
 
 export default function BookCard({ book }) {
   const { user } = useAuth();
-  const { addToCart } = useCart();
+  const { addToCart, openCart } = useCart();
   const navigate = useNavigate();
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
@@ -20,6 +20,7 @@ export default function BookCard({ book }) {
     try {
       await addToCart(book.id, 1);
       setStatus("added");
+      openCart();
       setTimeout(() => setStatus("idle"), 1500);
     } catch (err) {
       setError(err.response?.data?.message || "Could not add to cart");
@@ -28,7 +29,7 @@ export default function BookCard({ book }) {
   };
 
   return (
-    <article className="flex flex-col rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-200">
+    <article className="group flex flex-col rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md">
       <Link to={`/books/${book.id}`}><BookCover book={book} /></Link>
       <div className="mt-3 flex flex-1 flex-col">
         {book.category && <p className="text-xs font-semibold text-brand">{book.category}</p>}

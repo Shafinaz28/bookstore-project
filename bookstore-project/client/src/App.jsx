@@ -1,5 +1,6 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
 import Header from "./components/Header";
+import CartDrawer from "./components/CartDrawer";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import Home from "./pages/Home";
@@ -17,6 +18,7 @@ export default function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
+      <CartDrawer />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         <Routes>
           <Route path="/" element={<Home />} />
@@ -32,8 +34,29 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      <footer className="border-t bg-white py-5 text-center text-sm text-slate-500">
-        BookStore - read more, spend less.
+      <footer className="border-t bg-white">
+        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm sm:grid-cols-3">
+          <div>
+            <p className="text-xl font-bold"><span className="text-brand">Book</span>Store</p>
+            <p className="mt-2 text-slate-500">Read more, spend less.</p>
+          </div>
+          <div>
+            <p className="mb-2 font-semibold">Shop</p>
+            <ul className="space-y-1 text-slate-600">
+              <li><Link to="/?all=1" className="hover:text-brand">All books</Link></li>
+              <li><Link to="/cart" className="hover:text-brand">Cart</Link></li>
+            </ul>
+          </div>
+          <div>
+            <p className="mb-2 font-semibold">Account</p>
+            <ul className="space-y-1 text-slate-600">
+              <li><Link to="/login" className="hover:text-brand">Log in</Link></li>
+              <li><Link to="/register" className="hover:text-brand">Sign up</Link></li>
+              <li><Link to="/orders" className="hover:text-brand">My orders</Link></li>
+            </ul>
+          </div>
+        </div>
+        <p className="border-t py-4 text-center text-xs text-slate-500">&copy; {new Date().getFullYear()} BookStore</p>
       </footer>
     </div>
   );

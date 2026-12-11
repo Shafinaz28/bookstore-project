@@ -17,7 +17,7 @@ const CartIcon = () => (
 
 export default function Header() {
   const { user, logout } = useAuth();
-  const { count, total } = useCart();
+  const { count, total, openCart } = useCart();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
 
@@ -55,7 +55,7 @@ export default function Header() {
               <Link to="/register" className="rounded-full border border-brand px-4 py-1.5 font-semibold text-brand hover:bg-brand hover:text-white">Sign up</Link>
             </>
           )}
-          <Link to="/cart" className="relative flex items-center gap-2" aria-label="Open cart">
+          <button onClick={() => (user ? openCart() : navigate("/login"))} className="relative flex items-center gap-2" aria-label="Open cart">
             <span className="relative flex h-10 w-10 items-center justify-center rounded-full border border-slate-200">
               <CartIcon />
               {count > 0 && (
@@ -65,14 +65,14 @@ export default function Header() {
               )}
             </span>
             <span className="hidden font-semibold sm:inline">{money(total)}</span>
-          </Link>
+          </button>
         </div>
       </div>
 
       <nav className="bg-brand">
         <div className="mx-auto flex max-w-6xl flex-wrap px-4">
           <NavLink to="/" end className={navClass}>Home</NavLink>
-          {user && <NavLink to="/cart" className={navClass}>Cart</NavLink>}
+          <NavLink to="/?all=1" className={() => navClass({ isActive: false })}>All books</NavLink>
           {user && <NavLink to="/orders" className={navClass}>My orders</NavLink>}
           {user?.role === "admin" && <NavLink to="/admin/books" className={navClass}>Manage books</NavLink>}
         </div>
