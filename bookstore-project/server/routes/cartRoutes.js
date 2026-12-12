@@ -1,8 +1,8 @@
 const express = require("express");
 
-const authMiddleware = require(
-  "../middleware/authMiddleware"
-);
+const authMiddleware = require("../middleware/authMiddleware");
+const validate = require("../middleware/validate");
+const { cartAddSchema, cartUpdateSchema } = require("../validators/schemas");
 
 const {
   addToCart,
@@ -14,31 +14,15 @@ const {
 const router = express.Router();
 
 // ADD TO CART
-router.post(
-  "/",
-  authMiddleware,
-  addToCart
-);
+router.post("/", authMiddleware, validate(cartAddSchema), addToCart);
 
 // GET CART
-router.get(
-  "/",
-  authMiddleware,
-  getCart
-);
+router.get("/", authMiddleware, getCart);
 
 // UPDATE CART
-router.put(
-  "/:id",
-  authMiddleware,
-  updateCart
-);
+router.put("/:id", authMiddleware, validate(cartUpdateSchema), updateCart);
 
 // DELETE CART ITEM
-router.delete(
-  "/:id",
-  authMiddleware,
-  deleteCartItem
-);
+router.delete("/:id", authMiddleware, deleteCartItem);
 
 module.exports = router;

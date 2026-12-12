@@ -15,10 +15,16 @@ app.set("trust proxy", 1);
 // MIDDLEWARE
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "10kb" }));
+app.use(express.urlencoded({ extended: true, limit: "10kb" }));
 
-// LIMIT LOGIN / REGISTER ATTEMPTS
+// LIMITERS
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  message: { message: "Too many requests. Please slow down." },
+});
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -31,6 +37,7 @@ app.get("/", (req, res) => {
 });
 
 // ROUTES
+app.use("/api", apiLimiter);
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/books", bookRoutes);
 app.use("/api/cart", cartRoutes);
