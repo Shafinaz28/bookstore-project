@@ -1,418 +1,102 @@
 const pool = require("../config/db");
+const HttpError = require("../utils/httpError");
+const { toBook } = require("../utils/serialize");
 
-// VALIDATE BOOK DATA
-const validateBook = ({
-  title,
-  author,
-  price,
-  stock,
-}) => {
-  if (!title || !author || price === undefined || stock === undefined) {
-    return "Title, author, price and stock are required";
-  }
+const SORTS = {
+  newest: "created_at DESC, id DESC",
+  oldest: "created_at ASC, id ASC",
+  price_asc: "price ASC, id",
+  price_desc: "price DESC, id",
+  title: "title ASC, id",
+};
+const COLUMNS = ["title", "author", "description", "price", "stock", "category", "image_url", "publisher", "pages", "language", "published_year"];
 
-  if (Number(price) <= 0) {
-    return "Price must be greater than 0";
-  }
-
-  if (Number(stock) < 0) {
-    return "Stock cannot be negative";
-  }
-
-  return null;
+const findBook = async (id) => {
+  const bookId = Number(id);
+  if (!Number.isInteger(bookId) || bookId < 1) throw new HttpError(404, "Book not found");
+  const { rows } = await pool.query("SELECT * FROM books WHERE id = $1", [bookId]);
+  if (!rows[0]) throw new HttpError(404, "Book not found");
+  return rows[0];
 };
 
-
-// CREATE BOOK
-const createBook = async (req, res) => {
-  try {
-    const {
-      title,
-      author,
-      description,
-      price,
-      stock,
-      category,
-      image_url,
-    } = req.body;
-
-    // VALIDATE BOOK
-    const validationError = validateBook({
-      title,
-      author,
-      price,
-      stock,
-    });
-
-    if (validationError) {
-      return res.status(400).json({
-        message: validationError,
-      });
-    }
-
-    const result = await pool.query(
-      `
-      INSERT INTO books
-      (title, author, description, price, stock, category, image_url)
-
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
-
-      RETURNING *
-      `,
-      [
-        title,
-        author,
-        description,
-        price,
-        stock,
-        category,
-        image_url,
-      ]
-    );
-
-    return res.status(201).json({
-      message: "Book Added Successfully",
-      book: result.rows[0],
-    });
-
-  } catch (error) {
-    console.error("CREATE BOOK ERROR:", error);
-
-    return res.status(500).json({
-      message: "Server Error",
-    });
-  }
-};
-
-// GET ALL BOOKS + SEARCH + CATEGORY + PRICE + SORT + PAGINATION
+// GET /api/books?search=&category=&minPrice=&maxPrice=&inStock=&sort=&page=&limit=
+// → { books, pagination: { page, limit, total, totalPages } }
 const getBooks = async (req, res) => {
-  try {
-    const {
-      search = "",
-      category = "",
-      minPrice,
-      maxPrice,
-      sort = "newest",
-      page = 1,
-      limit = 10,
-    } = req.query;
+  const { search, category, minPrice, maxPrice, inStock, sort, page, limit } = req.valid;
+  if (minPrice != null && maxPrice != null && minPrice > maxPrice) throw new HttpError(400, "Minimum price cannot be greater than maximum price");
 
-    const minPriceValue =
-      minPrice !== undefined ? Number(minPrice) : null;
+  const where = [];
+  const params = [];
+  // add(value, (p) => sql) pushes a parameter and gets its placeholder ($1, $2...)
+  const add = (value, sql) => { params.push(value); where.push(sql(`$${params.length}`)); };
+  if (search) add(`%${search}%`, (p) => `(title ILIKE ${p} OR author ILIKE ${p})`);
+  if (category) add(category, (p) => `lower(category) = lower(${p})`);
+  if (minPrice != null) add(minPrice, (p) => `price >= ${p}`);
+  if (maxPrice != null) add(maxPrice, (p) => `price <= ${p}`);
+  if (inStock) where.push("stock > 0");
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-    const maxPriceValue =
-      maxPrice !== undefined ? Number(maxPrice) : null;
-
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
-
-    if (
-      minPriceValue !== null &&
-      (Number.isNaN(minPriceValue) || minPriceValue < 0)
-    ) {
-      return res.status(400).json({
-        message: "Invalid minimum price",
-      });
-    }
-
-    if (
-      maxPriceValue !== null &&
-      (Number.isNaN(maxPriceValue) || maxPriceValue < 0)
-    ) {
-      return res.status(400).json({
-        message: "Invalid maximum price",
-      });
-    }
-
-    if (
-      minPriceValue !== null &&
-      maxPriceValue !== null &&
-      minPriceValue > maxPriceValue
-    ) {
-      return res.status(400).json({
-        message: "Minimum price cannot be greater than maximum price",
-      });
-    }
-
-    if (
-      Number.isNaN(pageNumber) ||
-      pageNumber < 1
-    ) {
-      return res.status(400).json({
-        message: "Page must be greater than 0",
-      });
-    }
-
-    if (
-      Number.isNaN(limitNumber) ||
-      limitNumber < 1 ||
-      limitNumber > 100
-    ) {
-      return res.status(400).json({
-        message: "Limit must be between 1 and 100",
-      });
-    }
-
-    let orderBy = "id DESC";
-
-    if (sort === "price_asc") {
-      orderBy = "price ASC";
-    } else if (sort === "price_desc") {
-      orderBy = "price DESC";
-    } else if (sort === "newest") {
-      orderBy = "id DESC";
-    } else if (sort === "oldest") {
-      orderBy = "id ASC";
-    } else {
-      return res.status(400).json({
-        message: "Invalid sort option",
-      });
-    }
-
-    const offset = (pageNumber - 1) * limitNumber;
-
-    const values = [
-      `%${search}%`,
-      category ? `%${category}%` : "",
-      minPriceValue,
-      maxPriceValue,
-    ];
-
-    const whereClause = `
-      WHERE
-        (
-          title ILIKE $1
-          OR author ILIKE $1
-        )
-
-      AND
-        (
-          $2 = ''
-          OR category ILIKE $2
-        )
-
-      AND
-        (
-          $3::numeric IS NULL
-          OR price >= $3::numeric
-        )
-
-      AND
-        (
-          $4::numeric IS NULL
-          OR price <= $4::numeric
-        )
-    `;
-
-    // GET TOTAL NUMBER OF MATCHING BOOKS
-    const countResult = await pool.query(
-      `
-      SELECT COUNT(*) AS total
-      FROM books
-      ${whereClause}
-      `,
-      values
-    );
-
-    const totalBooks = Number(
-      countResult.rows[0].total
-    );
-
-    const totalPages = Math.ceil(
-      totalBooks / limitNumber
-    );
-
-    // GET BOOKS FOR CURRENT PAGE
-    const result = await pool.query(
-      `
-      SELECT *
-      FROM books
-
-      ${whereClause}
-
-      ORDER BY ${orderBy}
-
-      LIMIT $5
-      OFFSET $6
-      `,
-      [
-        ...values,
-        limitNumber,
-        offset,
-      ]
-    );
-
-    return res.status(200).json({
-      message: "Books fetched successfully",
-
-      books: result.rows,
-
-      pagination: {
-        currentPage: pageNumber,
-        limit: limitNumber,
-        totalBooks,
-        totalPages,
-      },
-    });
-
-  } catch (error) {
-    console.error("GET BOOKS ERROR:", error);
-
-    return res.status(500).json({
-      message: "Server Error",
-    });
-  }
+  const [{ rows: [{ total }] }, { rows }] = await Promise.all([
+    pool.query(`SELECT COUNT(*)::int AS total FROM books ${whereSql}`, params),
+    pool.query(`SELECT * FROM books ${whereSql} ORDER BY ${SORTS[sort]} LIMIT ${limit} OFFSET ${(page - 1) * limit}`, params),
+  ]);
+  res.json({ books: rows.map(toBook), pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
 };
 
-// GET SINGLE BOOK
-const getBookById = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const result = await pool.query(
-      "SELECT * FROM books WHERE id = $1",
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        message: "Book not found",
-      });
-    }
-
-    return res.status(200).json({
-      message: "Book fetched successfully",
-      book: result.rows[0],
-    });
-
-  } catch (error) {
-    console.error("GET BOOK ERROR:", error);
-
-    return res.status(500).json({
-      message: "Server Error",
-    });
-  }
+// GET /api/books/categories → { categories: [{ name, count }] }
+const getCategories = async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT category AS name, COUNT(*)::int AS count FROM books
+      WHERE category IS NOT NULL AND category <> '' GROUP BY category ORDER BY category`,
+  );
+  res.json({ categories: rows });
 };
 
+// GET /api/books/:id → { book }
+const getBookById = async (req, res) => res.json({ book: toBook(await findBook(req.params.id)) });
 
-// UPDATE BOOK
+// GET /api/books/:id/related → up to 4 books in the same category, then by the same author
+const getRelated = async (req, res) => {
+  const book = await findBook(req.params.id);
+  const { rows } = await pool.query(
+    `SELECT * FROM books
+      WHERE id <> $1 AND (lower(category) = lower($2) OR author = $3)
+      ORDER BY (lower(category) = lower($2)) DESC, (stock > 0) DESC, created_at DESC
+      LIMIT 4`,
+    [book.id, book.category || "", book.author],
+  );
+  res.json({ books: rows.map(toBook) });
+};
+
+// ---- admin ----
+
+// POST /api/books → 201 { book }
+const createBook = async (req, res) => {
+  const values = COLUMNS.map((c) => req.body[c] ?? null);
+  const { rows } = await pool.query(
+    `INSERT INTO books (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING *`,
+    values,
+  );
+  res.status(201).json({ book: toBook(rows[0]) });
+};
+
+// PATCH /api/books/:id (any fields) and PUT /api/books/:id (all fields) → { book }
 const updateBook = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const {
-      title,
-      author,
-      description,
-      price,
-      stock,
-      category,
-      image_url,
-    } = req.body;
-
-    // VALIDATE BOOK
-    const validationError = validateBook({
-      title,
-      author,
-      price,
-      stock,
-    });
-
-    if (validationError) {
-      return res.status(400).json({
-        message: validationError,
-      });
-    }
-
-    const result = await pool.query(
-      `
-      UPDATE books
-
-      SET
-        title = $1,
-        author = $2,
-        description = $3,
-        price = $4,
-        stock = $5,
-        category = $6,
-        image_url = $7
-
-      WHERE id = $8
-
-      RETURNING *
-      `,
-      [
-        title,
-        author,
-        description,
-        price,
-        stock,
-        category,
-        image_url,
-        id,
-      ]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        message: "Book not found",
-      });
-    }
-
-    return res.status(200).json({
-      message: "Book Updated Successfully",
-      book: result.rows[0],
-    });
-
-  } catch (error) {
-    console.error("UPDATE BOOK ERROR:", error);
-
-    return res.status(500).json({
-      message: "Server Error",
-    });
-  }
+  await findBook(req.params.id);
+  const fields = COLUMNS.filter((c) => c in req.body);
+  if (fields.length === 0) throw new HttpError(400, "Nothing to update");
+  const { rows } = await pool.query(
+    `UPDATE books SET ${fields.map((c, i) => `${c} = $${i + 1}`).join(", ")} WHERE id = $${fields.length + 1} RETURNING *`,
+    [...fields.map((c) => req.body[c]), Number(req.params.id)],
+  );
+  res.json({ book: toBook(rows[0]) });
 };
 
-
-// DELETE BOOK
+// DELETE /api/books/:id → 204. Cart lines go with it; past orders keep their copy of the details.
 const deleteBook = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const result = await pool.query(
-      `
-      DELETE FROM books
-      WHERE id = $1
-      RETURNING *
-      `,
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        message: "Book not found",
-      });
-    }
-
-    return res.status(200).json({
-      message: "Book Deleted Successfully",
-      book: result.rows[0],
-    });
-
-  } catch (error) {
-    console.error("DELETE BOOK ERROR:", error);
-
-    return res.status(500).json({
-      message: "Server Error",
-    });
-  }
+  await findBook(req.params.id);
+  await pool.query("DELETE FROM books WHERE id = $1", [Number(req.params.id)]);
+  res.status(204).end();
 };
 
-
-module.exports = {
-  createBook,
-  getBooks,
-  getBookById,
-  updateBook,
-  deleteBook,
-};
+module.exports = { getBooks, getCategories, getBookById, getRelated, createBook, updateBook, deleteBook };

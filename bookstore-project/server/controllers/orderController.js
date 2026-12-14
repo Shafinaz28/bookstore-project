@@ -1,245 +1,153 @@
 const pool = require("../config/db");
+const HttpError = require("../utils/httpError");
+const { orderTotals } = require("../utils/pricing");
+const { loadOrders, restoreStock } = require("../services/orders");
+const payments = require("../services/payments");
+const { stockMessage } = require("./cartController");
 
-// CHECKOUT
-const checkout = async (req, res) => {
-  const client = await pool.connect();
+const loadOne = async (id) => (await loadOrders(pool, { where: "o.id = $1", params: [id] }))[0];
 
+// POST /api/orders { shipping, shippingMethod, paymentMethod } → 201 { order, checkoutUrl? }
+// One transaction: lock the books, re-check stock, save the order with a copy of each line,
+// lower stock, empty the cart, and remember the address.
+// Card orders start as "pending_payment" and come back with a Stripe Checkout URL to send the customer to.
+const placeOrder = async (req, res) => {
+  const { shipping, shippingMethod, paymentMethod } = req.body;
+  const userId = req.user.id;
+  const payByCard = paymentMethod === "card";
+  if (payByCard) payments.requireStripe();
+
+  const { orderId, lines, shippingCost } = await pool.transaction(async (client) => {
+    // FOR UPDATE stops two checkouts from selling the same last copy. Locking in book order avoids deadlocks.
+    const { rows: lines } = await client.query(
+      `SELECT c.quantity, b.id AS book_id, b.title, b.author, b.category, b.image_url, b.price, b.stock
+         FROM cart c JOIN books b ON b.id = c.book_id
+        WHERE c.user_id = $1
+        ORDER BY b.id
+          FOR UPDATE OF b`,
+      [userId],
+    );
+    if (lines.length === 0) throw new HttpError(400, "Your cart is empty.");
+    const short = lines.find((l) => l.quantity > l.stock);
+    if (short) throw new HttpError(409, stockMessage(short, short.quantity));
+
+    const { subtotal, shipping: shippingCost, total } = orderTotals(
+      lines.reduce((s, l) => s + Number(l.price) * l.quantity, 0), shippingMethod);
+
+    const { rows: [order] } = await client.query(
+      `INSERT INTO orders (user_id, status, subtotal, shipping_cost, total_amount, shipping_method, payment_method,
+                           shipping_name, shipping_phone, shipping_address, shipping_city, shipping_postal_code)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+      [userId, payByCard ? "pending_payment" : "placed", subtotal, shippingCost, total, shippingMethod, paymentMethod,
+       shipping.name, shipping.phone, shipping.address, shipping.city, shipping.postalCode],
+    );
+
+    for (const l of lines) {
+      await client.query(
+        `INSERT INTO order_items (order_id, book_id, quantity, price, title, author, category, image_url)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [order.id, l.book_id, l.quantity, l.price, l.title, l.author, l.category, l.image_url],
+      );
+      await client.query("UPDATE books SET stock = stock - $1 WHERE id = $2", [l.quantity, l.book_id]);
+    }
+    await client.query("DELETE FROM cart WHERE user_id = $1", [userId]);
+    await client.query("UPDATE users SET address = $1 WHERE id = $2", [shipping, userId]);
+    return { orderId: order.id, lines, shippingCost };
+  });
+
+  if (!payByCard) return res.status(201).json({ order: await loadOne(orderId) });
+
+  // Card: open a Stripe Checkout session. If Stripe fails, undo the order so the stock and cart come back.
+  let session;
   try {
-    const user_id = req.user.id;
+    session = await payments.createCheckoutSession({ orderId, user: req.user, lines, shippingMethod, shippingCost });
+  } catch (err) {
+    console.error(`Stripe checkout for order #${orderId} failed:`, err.message);
+    await pool.transaction(async (client) => {
+      await client.query("UPDATE orders SET status = 'cancelled', cancelled_at = now() WHERE id = $1", [orderId]);
+      await restoreStock(client, orderId);
+      await payments.returnToCart(client, orderId, userId);
+    });
+    throw new HttpError(502, "Could not start the card payment. Your cart is unchanged; please try again.");
+  }
+  await pool.query("UPDATE orders SET stripe_session_id = $1 WHERE id = $2", [session.id, orderId]);
+  res.status(201).json({ order: await loadOne(orderId), checkoutUrl: session.url });
+};
 
-    await client.query("BEGIN");
+const ownOrderId = async (req) => {
+  const id = Number(req.params.id) || 0;
+  const { rows } = await pool.query("SELECT id, status, stripe_session_id FROM orders WHERE id = $1 AND user_id = $2", [id, req.user.id]);
+  if (!rows[0]) throw new HttpError(404, "Order not found.");
+  return rows[0];
+};
 
-    // FETCH USER CART
-    const cartResult = await client.query(
-      `
-      SELECT
-        cart.id,
-        cart.user_id,
-        cart.book_id,
-        cart.quantity,
-        books.title,
-        books.price,
-        books.stock
+// GET /api/orders → { orders } (yours, newest first)
+const getMyOrders = async (req, res) => {
+  res.json({ orders: await loadOrders(pool, { where: "o.user_id = $1", params: [req.user.id] }) });
+};
 
-      FROM cart
+// GET /api/orders/:id → { order }. Someone else's order looks the same as a missing one.
+const getMyOrder = async (req, res) => {
+  const [order] = await loadOrders(pool, { where: "o.id = $1 AND o.user_id = $2", params: [Number(req.params.id) || 0, req.user.id] });
+  if (!order) throw new HttpError(404, "Order not found.");
+  res.json({ order });
+};
 
-      JOIN books
-      ON cart.book_id = books.id
-
-      WHERE cart.user_id = $1
-      `,
-      [user_id]
-    );
-
-    const cartItems = cartResult.rows;
-
-    // CHECK EMPTY CART
-    if (cartItems.length === 0) {
-      await client.query("ROLLBACK");
-
-      return res.status(400).json({
-        message: "Cart is empty",
-      });
-    }
-
-    // CHECK STOCK
-    for (const item of cartItems) {
-      if (item.quantity > item.stock) {
-        await client.query("ROLLBACK");
-
-        return res.status(400).json({
-          message: `Not enough stock for ${item.title}`,
-          available_stock: item.stock,
-          requested_quantity: item.quantity,
-        });
-      }
-    }
-
-    // CALCULATE TOTAL AMOUNT
-    let totalAmount = 0;
-
-    for (const item of cartItems) {
-      totalAmount +=
-        Number(item.price) * item.quantity;
-    }
-
-    // CREATE ORDER
-    const orderResult = await client.query(
-      `
-      INSERT INTO orders
-      (user_id, total_amount)
-
-      VALUES ($1, $2)
-
-      RETURNING *
-      `,
-      [user_id, totalAmount]
-    );
-
-    const order = orderResult.rows[0];
-
-    // CREATE ORDER ITEMS
-    for (const item of cartItems) {
-      await client.query(
-        `
-        INSERT INTO order_items
-        (order_id, book_id, quantity, price)
-
-        VALUES ($1, $2, $3, $4)
-        `,
-        [
-          order.id,
-          item.book_id,
-          item.quantity,
-          item.price,
-        ]
-      );
-
-      // REDUCE BOOK STOCK
-      await client.query(
-        `
-        UPDATE books
-
-        SET stock = stock - $1
-
-        WHERE id = $2
-        `,
-        [
-          item.quantity,
-          item.book_id,
-        ]
-      );
-    }
-
-    // CLEAR USER CART
+// POST /api/orders/:id/cancel → { order }
+// placed: cancel, refund if paid by card, restock.  pending_payment: close the Stripe session, cancel, restock.
+const cancelMyOrder = async (req, res) => {
+  const { id, status } = await ownOrderId(req);
+  if (status === "pending_payment") {
+    const result = await payments.settlePendingOrder(id, { userId: req.user.id });
+    if (result === "paid") throw new HttpError(409, "This order was just paid, so it was not cancelled. You can cancel it now if you still want to.");
+    return res.json({ order: await loadOne(id) });
+  }
+  await pool.transaction(async (client) => {
+    const { rows: [order] } = await client.query("SELECT * FROM orders WHERE id = $1 FOR UPDATE", [id]);
+    if (order.status !== "placed") throw new HttpError(409, "This order can no longer be cancelled.");
+    const refunded = await payments.refundIfPaid(order);
     await client.query(
-      `
-      DELETE FROM cart
-
-      WHERE user_id = $1
-      `,
-      [user_id]
-    );
-
-    // SAVE EVERYTHING
-    await client.query("COMMIT");
-
-    res.status(201).json({
-      message: "Checkout completed successfully",
-      order,
-    });
-
-  } catch (error) {
-
-    await client.query("ROLLBACK");
-
-    console.error(error);
-
-    res.status(500).json({
-      message: "Checkout failed",
-    });
-
-  } finally {
-
-    client.release();
-
-  }
+      `UPDATE orders SET status = 'cancelled', cancelled_at = now()
+         ${refunded ? ", payment_status = 'refunded', refunded_at = now()" : ""} WHERE id = $1`, [id]);
+    await restoreStock(client, id);
+  });
+  res.json({ order: await loadOne(id) });
 };
 
+// POST /api/orders/:id/pay → { url }  Resume paying for a pending card order.
+const resumePayment = async (req, res) => {
+  const order = await ownOrderId(req);
+  if (order.status !== "pending_payment") throw new HttpError(409, "This order doesn't need paying.");
+  const session = await payments.requireStripe().checkout.sessions.retrieve(order.stripe_session_id);
+  if (session.status === "open") return res.json({ url: session.url });
 
-// GET LOGGED-IN USER ORDERS
-const getOrders = async (req, res) => {
-  try {
-    const user_id = req.user.id;
-
-    const result = await pool.query(
-      `
-      SELECT *
-
-      FROM orders
-
-      WHERE user_id = $1
-
-      ORDER BY created_at DESC
-      `,
-      [user_id]
-    );
-
-    res.status(200).json({
-      message: "Orders fetched successfully",
-      orders: result.rows,
-    });
-
-  } catch (error) {
-
-    console.error(error);
-
-    res.status(500).json({
-      message: "Server Error",
-    });
-
-  }
+  const result = await payments.settlePendingOrder(order.id, { userId: req.user.id, returnItemsToCart: true });
+  if (result === "paid") return res.json({ order: await loadOne(order.id) });
+  throw new HttpError(409, "The payment window closed, so the order was cancelled and its books are back in your cart.");
 };
 
-
-// GET ITEMS INSIDE ONE ORDER
-const getOrderItems = async (req, res) => {
-  try {
-    const { orderId } = req.params;
-
-    const user_id = req.user.id;
-
-    const result = await pool.query(
-      `
-      SELECT
-        order_items.id,
-        books.title,
-        books.author,
-        order_items.quantity,
-        order_items.price
-
-      FROM order_items
-
-      JOIN books
-      ON order_items.book_id = books.id
-
-      JOIN orders
-      ON order_items.order_id = orders.id
-
-      WHERE order_items.order_id = $1
-      AND orders.user_id = $2
-      `,
-      [
-        orderId,
-        user_id,
-      ]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        message: "Order not found or access denied",
-      });
+// POST /api/orders/:id/confirm-payment → { order }
+// The success page calls this, so the order shows as paid even before (or without) the webhook.
+const confirmPayment = async (req, res) => {
+  const order = await ownOrderId(req);
+  if (order.status === "pending_payment" && order.stripe_session_id) {
+    const session = await payments.requireStripe().checkout.sessions.retrieve(order.stripe_session_id);
+    if (session.payment_status === "paid") {
+      const { rows: [full] } = await pool.query("SELECT * FROM orders WHERE id = $1", [order.id]);
+      await payments.markPaid(pool, full, session);
     }
-
-    res.status(200).json({
-      message: "Order Items fetched successfully",
-      items: result.rows,
-    });
-
-  } catch (error) {
-
-    console.error(error);
-
-    res.status(500).json({
-      message: "Server Error",
-    });
-
   }
+  res.json({ order: await loadOne(order.id) });
 };
 
-
-module.exports = {
-  checkout,
-  getOrders,
-  getOrderItems,
+// POST /api/orders/:id/abandon → { order }
+// The customer came back from Stripe without paying: cancel, restock, and put the books back in the cart.
+const abandonPayment = async (req, res) => {
+  const order = await ownOrderId(req);
+  if (order.status === "pending_payment") {
+    await payments.settlePendingOrder(order.id, { userId: req.user.id, returnItemsToCart: true });
+  }
+  res.json({ order: await loadOne(order.id) });
 };
+
+module.exports = { placeOrder, getMyOrders, getMyOrder, cancelMyOrder, resumePayment, confirmPayment, abandonPayment };

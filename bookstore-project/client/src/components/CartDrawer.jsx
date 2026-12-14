@@ -1,12 +1,17 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { closeCart as closeCartAction, removeCartItem, selectCart, selectCartCount, selectCartTotal } from "../features/cart/cartSlice";
 import BookCover from "./BookCover";
-import { useCart } from "../context/CartContext";
+import QuantityControl from "./QuantityControl";
 import { money } from "../utils/format";
 
 export default function CartDrawer() {
-  const { items, count, total, isOpen, closeCart, updateItem, removeItem } = useCart();
-  const [error, setError] = useState("");
+  const dispatch = useDispatch();
+  const { items, isOpen, error, busyIds } = useSelector(selectCart);
+  const count = useSelector(selectCartCount);
+  const total = useSelector(selectCartTotal);
+  const closeCart = useCallback(() => dispatch(closeCartAction()), [dispatch]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -20,15 +25,6 @@ export default function CartDrawer() {
   }, [isOpen, closeCart]);
 
   if (!isOpen) return null;
-
-  const run = async (action) => {
-    setError("");
-    try {
-      await action();
-    } catch (err) {
-      setError(err.response?.data?.message || "Something went wrong");
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50">
@@ -48,20 +44,17 @@ export default function CartDrawer() {
         ) : (
           <>
             <div className="flex-1 space-y-4 overflow-y-auto p-4">
-              {error && <p className="rounded bg-red-100 p-2 text-sm text-red-700">{error}</p>}
+              {error && <p role="alert" className="rounded bg-red-100 p-2 text-sm text-red-700">{error}</p>}
               {items.map((item) => (
-                <div key={item.id} className="flex gap-3">
+                <div key={item.id} className={`flex gap-3 ${busyIds.includes(item.id) ? "opacity-60" : ""}`}>
                   <div className="w-14 shrink-0"><BookCover book={item} className="shadow-none!" /></div>
                   <div className="min-w-0 flex-1">
                     <Link to={`/books/${item.book_id}`} onClick={closeCart} className="font-serif font-semibold leading-tight hover:text-brand">{item.title}</Link>
                     <p className="text-sm text-slate-500">{money(item.price)}</p>
                     <div className="mt-1 flex items-center gap-3">
-                      <div className="flex items-center rounded-full border border-slate-300 text-sm">
-                        <button onClick={() => run(() => updateItem(item, item.quantity - 1))} className="h-7 w-7" aria-label="Decrease quantity">-</button>
-                        <span className="w-6 text-center font-semibold">{item.quantity}</span>
-                        <button onClick={() => run(() => updateItem(item, item.quantity + 1))} className="h-7 w-7" aria-label="Increase quantity">+</button>
-                      </div>
-                      <button onClick={() => run(() => removeItem(item))} className="text-xs font-semibold text-red-600">Remove</button>
+                      <QuantityControl item={item} disabled={busyIds.includes(item.id)} small />
+                      <button onClick={() => dispatch(removeCartItem(item.id))} disabled={busyIds.includes(item.id)}
+                        className="text-xs font-semibold text-red-600 disabled:opacity-50">Remove</button>
                     </div>
                   </div>
                   <p className="font-bold">{money(Number(item.price) * item.quantity)}</p>
@@ -70,9 +63,10 @@ export default function CartDrawer() {
             </div>
             <div className="border-t p-4">
               <div className="mb-3 flex justify-between text-lg font-bold"><span>Subtotal</span><span>{money(total)}</span></div>
-              <Link to="/cart" onClick={closeCart} className="block rounded-full bg-brand py-3 text-center font-semibold text-white hover:bg-brand-dark">
-                Review and place order
+              <Link to="/checkout" onClick={closeCart} className="block rounded-full bg-brand py-3 text-center font-semibold text-white hover:bg-brand-dark">
+                Checkout
               </Link>
+              <Link to="/cart" onClick={closeCart} className="mt-2 block text-center text-sm font-semibold text-brand hover:underline">View cart</Link>
               <button onClick={closeCart} className="mt-2 w-full py-2 text-sm font-semibold text-slate-500 hover:text-brand">Continue shopping</button>
             </div>
           </>

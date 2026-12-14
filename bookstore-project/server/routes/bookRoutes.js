@@ -1,29 +1,21 @@
 const express = require("express");
-
-const authMiddleware = require("../middleware/authMiddleware");
-const adminMiddleware = require("../middleware/adminMiddleware");
 const validate = require("../middleware/validate");
-const { bookSchema } = require("../validators/schemas");
-
-const {
-  createBook,
-  getBooks,
-  getBookById,
-  updateBook,
-  deleteBook,
-} = require("../controllers/bookController");
+const { requireAuth, requireAdmin } = require("../middleware/auth");
+const { bookSchema, bookPatchSchema, bookQuerySchema } = require("../validators/schemas");
+const c = require("../controllers/bookController");
 
 const router = express.Router();
 
-// PUBLIC ROUTES
-router.get("/", getBooks);
-router.get("/:id", getBookById);
+// Public
+router.get("/", validate(bookQuerySchema, "query"), c.getBooks);
+router.get("/categories", c.getCategories);
+router.get("/:id", c.getBookById);
+router.get("/:id/related", c.getRelated);
 
-// ADMIN ONLY ROUTES
-router.post("/", authMiddleware, adminMiddleware, validate(bookSchema), createBook);
-
-router.put("/:id", authMiddleware, adminMiddleware, validate(bookSchema), updateBook);
-
-router.delete("/:id", authMiddleware, adminMiddleware, deleteBook);
+// Admin only
+router.post("/", requireAuth, requireAdmin, validate(bookSchema), c.createBook);
+router.put("/:id", requireAuth, requireAdmin, validate(bookSchema), c.updateBook);
+router.patch("/:id", requireAuth, requireAdmin, validate(bookPatchSchema), c.updateBook);
+router.delete("/:id", requireAuth, requireAdmin, c.deleteBook);
 
 module.exports = router;

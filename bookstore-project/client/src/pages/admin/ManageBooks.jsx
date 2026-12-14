@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import api from "../../api/axios";
+import { useDispatch } from "react-redux";
+import api, { apiError } from "../../api/axios";
+import { booksChanged } from "../../features/books/booksSlice";
 import { money } from "../../utils/format";
 
 export default function ManageBooks() {
+  const dispatch = useDispatch();
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -11,10 +14,10 @@ export default function ManageBooks() {
 
   const load = async () => {
     try {
-      const { data } = await api.get("/books", { params: { limit: 100 } });
+      const { data } = await api.get("/admin/books");
       setBooks(data.books);
     } catch (err) {
-      setError(err.response?.data?.message || `Could not load books: ${err.message}`);
+      setError(apiError(err, "Could not load books"));
     } finally {
       setLoading(false);
     }
@@ -28,16 +31,14 @@ export default function ManageBooks() {
     if (confirmId !== book.id) return setConfirmId(book.id);
     setError("");
     try {
+      // The server removes it from carts; past orders keep their own copy of the details.
       await api.delete(`/books/${book.id}`);
+      dispatch(booksChanged());
       setConfirmId(null);
       await load();
     } catch (err) {
       setConfirmId(null);
-      setError(
-        err.response?.status === 500
-          ? `"${book.title}" can't be deleted because it is in past orders. Set its stock to 0 instead.`
-          : err.response?.data?.message || `Could not delete: ${err.message}`
-      );
+      setError(apiError(err, `Could not delete "${book.title}"`));
     }
   };
 
@@ -46,7 +47,7 @@ export default function ManageBooks() {
   return (
     <div>
       <div className="mb-5 flex items-center justify-between">
-        <h1 className="font-serif text-3xl font-bold">Manage books</h1>
+        <h1 className="font-serif text-3xl font-bold">Books</h1>
         <Link to="/admin/books/new" className="rounded-full bg-brand px-5 py-2 font-semibold text-white hover:bg-brand-dark">
           Add book
         </Link>

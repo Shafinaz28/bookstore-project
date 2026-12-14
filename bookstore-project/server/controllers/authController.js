@@ -1,144 +1,101 @@
-const pool = require("../config/db");
 const bcrypt = require("bcrypt");
-const jwt = require("jsonwebtoken");
+const passport = require("../config/passport");
+const pool = require("../config/db");
+const HttpError = require("../utils/httpError");
+const { setAuthCookie, clearAuthCookie, newResetToken, sha256 } = require("../utils/tokens");
+const { toUser } = require("../utils/serialize");
+const { sendMail } = require("../utils/mailer");
 
-// REGISTER USER
+const RESET_MINUTES = 30;
+// Log the user in: set the auth cookie and answer with the user (the token itself never reaches page scripts).
+const startSession = (res, user, status = 200) => {
+  setAuthCookie(res, user);
+  res.status(status).json({ user: toUser(user) });
+};
+
+// POST /api/auth/register  → 201 { user } + auth cookie   (signing up also logs you in)
 const register = async (req, res) => {
-  try {
-    const { name, email, password } = req.body;
+  const { name, email, password } = req.body;
+  const hash = await bcrypt.hash(password, 12);
+  const { rows } = await pool.query(
+    `INSERT INTO users (name, email, password) VALUES ($1, $2, $3)
+     ON CONFLICT (email) DO NOTHING RETURNING *`,
+    [name, email, hash],
+  );
+  if (!rows[0]) throw new HttpError(409, "An account with this email already exists. Try logging in.");
+  startSession(res, rows[0], 201);
+};
 
-    // CHECK REQUIRED FIELDS
-    if (!name || !email || !password) {
-      return res.status(400).json({
-        message: "Name, email and password are required",
-      });
-    }
+// POST /api/auth/login  → { user } + auth cookie   (Passport local strategy checks the password)
+const login = (req, res, next) =>
+  passport.authenticate("local", { session: false }, (err, user, info) => {
+    if (err) return next(err);
+    if (!user) return next(new HttpError(401, info?.message || "Incorrect email or password."));
+    startSession(res, user);
+  })(req, res, next);
 
-    // EMAIL VALIDATION
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // Simple email regex for validation
+// POST /api/auth/logout → 204, clears the cookie
+const logout = (req, res) => {
+  clearAuthCookie(res);
+  res.status(204).end();
+};
 
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({
-        message: "Please enter a valid email address",
-      });
-    }
+// GET /api/auth/me  → { user }
+const me = (req, res) => res.json({ user: toUser(req.user) });
 
-    // PASSWORD VALIDATION
-    if (password.length < 8) {
-      return res.status(400).json({
-        message: "Password must be at least 8 characters",
-      });
-    }
+// POST /api/auth/forgot-password  → always the same answer, so it can't be used to find accounts.
+const forgotPassword = async (req, res) => {
+  const { rows } = await pool.query("SELECT id, email, name FROM users WHERE email = $1", [req.body.email]);
+  const user = rows[0];
+  let devResetUrl;
 
-    // CHECK EXISTING USER
-    const existingUser = await pool.query(
-      "SELECT id FROM users WHERE email = $1",
-      [email]
-    );
-
-    if (existingUser.rows.length > 0) {
-      return res.status(409).json({
-        message: "Email already registered",
-      });
-    }
-
-    // HASH PASSWORD
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // CREATE USER
-    const result = await pool.query(
-      `
-      INSERT INTO users (name, email, password)
-      VALUES ($1, $2, $3)
-      RETURNING id, name, email, role
-      `,
-      [name, email, hashedPassword]
-    );
-
-    return res.status(201).json({
-      message: "User Registered Successfully",
-      user: result.rows[0],
+  if (user) {
+    const token = newResetToken();
+    await pool.transaction(async (client) => {
+      await client.query("DELETE FROM password_resets WHERE user_id = $1", [user.id]); // only the newest link works
+      await client.query(
+        `INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))`,
+        [user.id, sha256(token), RESET_MINUTES],
+      );
     });
-  } catch (error) {
-    console.error("REGISTER ERROR:", error);
-
-    return res.status(500).json({
-      message: "Server Error",
+    const url = `${process.env.CLIENT_URL || "http://localhost:5173"}/reset-password?token=${token}`;
+    const sent = await sendMail({
+      to: user.email,
+      subject: "Reset your BookStore password",
+      text: `Hi ${user.name},\n\nUse this link to choose a new password. It works once and expires in ${RESET_MINUTES} minutes:\n${url}\n\nIf you didn't ask for this, you can ignore this email.`,
     });
+    // Without email set up, development returns the link so the flow can be tried.
+    if (!sent && process.env.NODE_ENV !== "production") devResetUrl = url;
   }
+
+  res.json({
+    message: "If an account exists for that email, we've sent a link to reset the password.",
+    ...(devResetUrl && { devResetUrl }),
+  });
 };
 
-// LOGIN USER
-const login = async (req, res) => {
-  try {
-    const { email, password } = req.body;
+// POST /api/auth/reset-password { token, password }
+const resetPassword = async (req, res) => {
+  const { token, password } = req.body;
+  const invalid = new HttpError(400, "This reset link is invalid or has expired. Please request a new one.");
 
-    // CHECK REQUIRED FIELDS
-    if (!email || !password) {
-      return res.status(400).json({
-        message: "Email and password are required",
-      });
-    }
-
-    // FIND USER
-    const result = await pool.query(
-      "SELECT * FROM users WHERE email = $1",
-      [email]
+  const email = await pool.transaction(async (client) => {
+    const { rows } = await client.query(
+      `DELETE FROM password_resets WHERE token_hash = $1 RETURNING user_id, expires_at`, // one-time use
+      [sha256(token)],
     );
+    const reset = rows[0];
+    if (!reset || new Date(reset.expires_at) < new Date()) throw invalid;
 
-    if (result.rows.length === 0) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-
-    const user = result.rows[0];
-
-    // CHECK PASSWORD
-    const isMatch = await bcrypt.compare(
-      password,
-      user.password
+    const { rows: users } = await client.query(
+      `UPDATE users SET password = $1, token_version = token_version + 1 WHERE id = $2 RETURNING email`,
+      [await bcrypt.hash(password, 12), reset.user_id],
     );
+    await client.query("DELETE FROM password_resets WHERE user_id = $1", [reset.user_id]);
+    return users[0].email;
+  });
 
-    if (!isMatch) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-
-    // GENERATE JWT
-    const token = jwt.sign(
-      {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: "1h",
-      }
-    );
-
-    return res.status(200).json({
-      message: "Login Successful",
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-    });
-  } catch (error) {
-    console.error("LOGIN ERROR:", error);
-
-    return res.status(500).json({
-      message: "Server Error",
-    });
-  }
+  res.json({ message: "Your password is reset. You can log in now.", email });
 };
 
-module.exports = {
-  register,
-  login,
-};
+module.exports = { register, login, logout, me, forgotPassword, resetPassword };
