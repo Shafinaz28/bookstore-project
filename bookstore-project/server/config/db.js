@@ -1,21 +1,14 @@
 const { Pool } = require("pg");
 require("dotenv").config();
 
-// Neon gives one connection string (DATABASE_URL). The separate DB_* variables still work too.
-// Neon needs SSL; set DB_SSL=false only for a local Postgres without SSL.
-const useSsl = process.env.DB_SSL ? process.env.DB_SSL === "true" : Boolean(process.env.DATABASE_URL);
+if (!process.env.DATABASE_URL) {
+  console.error("❌ DATABASE_URL is missing. Copy it from Neon (Dashboard → your project → Connect) into server/.env");
+  process.exit(1);
+}
 
 const pool = new Pool({
-  ...(process.env.DATABASE_URL
-    ? { connectionString: process.env.DATABASE_URL }
-    : {
-        host: process.env.DB_HOST,
-        port: process.env.DB_PORT,
-        user: process.env.DB_USER,
-        password: process.env.DB_PASSWORD,
-        database: process.env.DB_NAME,
-      }),
-  ssl: useSsl ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false" } : false,
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: true }, // Neon only accepts SSL connections
   max: Number(process.env.DB_POOL_MAX) || 10,
   idleTimeoutMillis: 30_000, // Neon closes idle connections; let the pool drop them first
   connectionTimeoutMillis: 10_000,

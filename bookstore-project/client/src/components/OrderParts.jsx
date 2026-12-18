@@ -81,6 +81,12 @@ export function OrderDelivery({ order }) {
           <PaymentState order={order} />
         </div>
       )}
+      {order.note && (
+        <div>
+          <p className="mb-1 font-semibold">Special instructions</p>
+          <p className="whitespace-pre-line text-slate-600">{order.note}</p>
+        </div>
+      )}
     </div>
   );
 }

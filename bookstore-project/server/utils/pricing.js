@@ -1,11 +1,11 @@
 // Delivery prices and order rules. The server works out totals itself and never trusts prices sent by the browser.
 // Keep in step with client/src/features/orders/pricing.js, which shows the same prices at checkout.
 
-const FREE_SHIPPING_FROM = 25;
+const FREE_SHIPPING_FROM = 499; // ₹
 
 const SHIPPING_METHODS = {
-  standard: (subtotal) => (subtotal >= FREE_SHIPPING_FROM ? 0 : 4.99),
-  express: () => 9.99,
+  standard: (subtotal) => (subtotal >= FREE_SHIPPING_FROM ? 0 : 49),
+  express: () => 99,
 };
 
 // "card" = pay now with Stripe Checkout; the others are paid to the courier.

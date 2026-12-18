@@ -9,6 +9,7 @@ const router = express.Router();
 // Public
 router.get("/", validate(bookQuerySchema, "query"), c.getBooks);
 router.get("/categories", c.getCategories);
+router.get("/publishers", c.getPublishers);
 router.get("/:id", c.getBookById);
 router.get("/:id/related", c.getRelated);
 

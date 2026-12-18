@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { BookOpen, LayoutDashboard, Package, Users } from "lucide-react";
+import { BookOpen, LayoutDashboard, Mail, Package, Users } from "lucide-react";
 
 const LINKS = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/admin/orders", label: "Orders", icon: Package },
   { to: "/admin/books", label: "Books", icon: BookOpen },
   { to: "/admin/customers", label: "Customers", icon: Users },
+  { to: "/admin/messages", label: "Messages", icon: Mail },
 ];
 
 // Sidebar on wide screens, a row of tabs on small ones. Admin pages render in the <Outlet />.

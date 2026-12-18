@@ -18,12 +18,13 @@ export const fetchAllBooks = createAsyncThunk("books/fetchAll", async (_, { reje
   }
 });
 
-// One page of books matching the filters: GET /books?search=&category=&minPrice=&maxPrice=&inStock=&sort=&page=&limit=
+// One page of books matching the filters: GET /books?search=&category=&publisher=&minPrice=&maxPrice=&inStock=&sort=&page=&limit=
 export const fetchBooks = createAsyncThunk("books/fetchFiltered", async (filters, { rejectWithValue, signal }) => {
-  const { search, category, minPrice, maxPrice, inStock, sort, page, limit } = filters;
+  const { search, category, publisher, minPrice, maxPrice, inStock, sort, page, limit } = filters;
   const params = { sort, page, limit };
   if (search) params.search = search;
   if (category) params.category = category;
+  if (publisher) params.publisher = publisher;
   if (minPrice) params.minPrice = minPrice;
   if (maxPrice) params.maxPrice = maxPrice;
   if (inStock) params.inStock = true;

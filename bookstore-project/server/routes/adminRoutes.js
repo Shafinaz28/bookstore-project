@@ -13,5 +13,6 @@ router.patch("/orders/:id/status", validate(statusSchema), c.updateOrderStatus);
 router.get("/users", c.getUsers);
 router.patch("/users/:id/role", validate(roleSchema), c.updateUserRole);
 router.get("/books", c.getBooks);
+router.get("/messages", require("../controllers/contactController").getMessages);
 
 module.exports = router;

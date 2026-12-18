@@ -5,7 +5,7 @@ import api, { apiError } from "../../api/axios";
 import { booksChanged } from "../../features/books/booksSlice";
 
 const empty = {
-  title: "", author: "", description: "", price: "", stock: "", category: "", image_url: "",
+  title: "", author: "", description: "", price: "", mrp: "", stock: "", category: "", image_url: "",
   publisher: "", pages: "", language: "", published_year: "",
 };
 
@@ -26,7 +26,7 @@ export default function BookForm() {
       try {
         const { data: { book: b } } = await api.get(`/books/${id}`);
         setForm({
-          title: b.title, author: b.author, description: b.description || "", price: b.price,
+          title: b.title, author: b.author, description: b.description || "", price: b.price, mrp: b.mrp ?? "",
           stock: b.stock, category: b.category || "", image_url: b.image_url || "",
           publisher: b.publisher || "", pages: b.pages ?? "", language: b.language || "", published_year: b.published_year ?? "",
         });
@@ -72,8 +72,9 @@ export default function BookForm() {
 
         <div><label className={label}>Title</label><input name="title" value={form.title} onChange={change} className={input} required /></div>
         <div><label className={label}>Author</label><input name="author" value={form.author} onChange={change} className={input} required /></div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-3 gap-4">
           <div><label className={label}>Price</label><input name="price" type="number" min="0.01" step="0.01" value={form.price} onChange={change} className={input} required /></div>
+          <div><label className={label}>MRP (optional)</label><input name="mrp" type="number" min="0.01" step="0.01" value={form.mrp} onChange={change} className={input} placeholder="Shown crossed out" /></div>
           <div><label className={label}>Stock</label><input name="stock" type="number" min="0" step="1" value={form.stock} onChange={change} className={input} required /></div>
         </div>
         <div><label className={label}>Category</label><input name="category" value={form.category} onChange={change} className={input} placeholder="Fiction, Technology, Finance..." /></div>

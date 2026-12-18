@@ -1,9 +1,9 @@
 // Delivery and payment options, shared by the checkout page and the placeOrder thunk.
-export const FREE_SHIPPING_FROM = 25;
+export const FREE_SHIPPING_FROM = 499; // ₹, same as server/utils/pricing.js
 
 export const SHIPPING_METHODS = {
-  standard: { label: "Standard delivery", days: [3, 5], cost: (subtotal) => (subtotal >= FREE_SHIPPING_FROM ? 0 : 4.99) },
-  express: { label: "Express delivery", days: [1, 2], cost: () => 9.99 },
+  standard: { label: "Standard delivery", days: [3, 5], cost: (subtotal) => (subtotal >= FREE_SHIPPING_FROM ? 0 : 49) },
+  express: { label: "Express delivery", days: [1, 2], cost: () => 99 },
 };
 
 // How each payment method is described on an order.

@@ -45,13 +45,14 @@ export const removeCartItem = createAsyncThunk("cart/remove", async (id, { rejec
   }
 });
 
-// POST /orders { shipping, shippingMethod, paymentMethod } → { order }
+// POST /orders { shipping, shippingMethod, paymentMethod, note? } → { order }
 // The server re-checks stock, saves the order, lowers stock, empties the cart and saves the address.
 export const placeOrder = createAsyncThunk("cart/placeOrder", async (details, { dispatch, rejectWithValue }) => {
   try {
     // A card order also comes back with checkoutUrl: Stripe's payment page to send the customer to.
     const { order, checkoutUrl } = (await api.post("/orders", details)).data;
     dispatch(addressSaved(details.shipping));
+    sessionStorage.removeItem("cart-note");
     return { order, checkoutUrl: checkoutUrl || null };
   } catch (err) {
     return rejectWithValue(apiError(err, "Checkout failed"));
@@ -60,11 +61,13 @@ export const placeOrder = createAsyncThunk("cart/placeOrder", async (details, { 
 
 const cartSlice = createSlice({
   name: "cart",
-  initialState: { items: [], status: "idle", error: null, busyIds: [], isOpen: false, placing: false },
+  // note: "Order special instructions", kept for this browser tab until the order is placed.
+  initialState: { items: [], status: "idle", error: null, busyIds: [], isOpen: false, placing: false, note: sessionStorage.getItem("cart-note") || "" },
   reducers: {
     openCart: (state) => { state.isOpen = true; },
     closeCart: (state) => { state.isOpen = false; },
     clearCartError: (state) => { state.error = null; },
+    setCartNote: (state, action) => { state.note = action.payload; },
   },
   extraReducers: (builder) => {
     const busy = (state, id, on) => {
@@ -96,14 +99,14 @@ const cartSlice = createSlice({
       .addCase(removeCartItem.rejected, (state, action) => { busy(state, action.meta.arg, false); state.error = action.payload; })
 
       .addCase(placeOrder.pending, (state) => { state.placing = true; state.error = null; })
-      .addCase(placeOrder.fulfilled, (state) => { state.placing = false; state.items = []; })
+      .addCase(placeOrder.fulfilled, (state) => { state.placing = false; state.items = []; state.note = ""; })
       .addCase(placeOrder.rejected, (state, action) => { state.placing = false; state.error = action.payload; })
 
       .addCase(logout, () => cartSlice.getInitialState());
   },
 });
 
-export const { openCart, closeCart, clearCartError } = cartSlice.actions;
+export const { openCart, closeCart, clearCartError, setCartNote } = cartSlice.actions;
 
 export const selectCart = (state) => state.cart;
 export const selectCartCount = (state) => state.cart.items.reduce((s, i) => s + i.quantity, 0);

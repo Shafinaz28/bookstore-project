@@ -8,8 +8,11 @@ const SORTS = {
   price_asc: "price ASC, id",
   price_desc: "price DESC, id",
   title: "title ASC, id",
+  // copies sold in orders that count as sales (not cancelled, not awaiting card payment)
+  best_selling: `(SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+     WHERE oi.book_id = books.id AND o.status NOT IN ('cancelled', 'pending_payment')) DESC, id`,
 };
-const COLUMNS = ["title", "author", "description", "price", "stock", "category", "image_url", "publisher", "pages", "language", "published_year"];
+const COLUMNS = ["title", "author", "description", "price", "mrp", "stock", "category", "image_url", "publisher", "pages", "language", "published_year"];
 
 const findBook = async (id) => {
   const bookId = Number(id);
@@ -19,10 +22,10 @@ const findBook = async (id) => {
   return rows[0];
 };
 
-// GET /api/books?search=&category=&minPrice=&maxPrice=&inStock=&sort=&page=&limit=
+// GET /api/books?search=&category=&publisher=&minPrice=&maxPrice=&inStock=&sort=&page=&limit=
 // → { books, pagination: { page, limit, total, totalPages } }
 const getBooks = async (req, res) => {
-  const { search, category, minPrice, maxPrice, inStock, sort, page, limit } = req.valid;
+  const { search, category, publisher, minPrice, maxPrice, inStock, sort, page, limit } = req.valid;
   if (minPrice != null && maxPrice != null && minPrice > maxPrice) throw new HttpError(400, "Minimum price cannot be greater than maximum price");
 
   const where = [];
@@ -31,6 +34,7 @@ const getBooks = async (req, res) => {
   const add = (value, sql) => { params.push(value); where.push(sql(`$${params.length}`)); };
   if (search) add(`%${search}%`, (p) => `(title ILIKE ${p} OR author ILIKE ${p})`);
   if (category) add(category, (p) => `lower(category) = lower(${p})`);
+  if (publisher) add(publisher, (p) => `lower(publisher) = lower(${p})`);
   if (minPrice != null) add(minPrice, (p) => `price >= ${p}`);
   if (maxPrice != null) add(maxPrice, (p) => `price <= ${p}`);
   if (inStock) where.push("stock > 0");
@@ -50,6 +54,15 @@ const getCategories = async (req, res) => {
       WHERE category IS NOT NULL AND category <> '' GROUP BY category ORDER BY category`,
   );
   res.json({ categories: rows });
+};
+
+// GET /api/books/publishers → { publishers: [{ name, count }] }
+const getPublishers = async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT publisher AS name, COUNT(*)::int AS count FROM books
+      WHERE publisher IS NOT NULL AND publisher <> '' GROUP BY publisher ORDER BY publisher`,
+  );
+  res.json({ publishers: rows });
 };
 
 // GET /api/books/:id → { book }
@@ -99,4 +112,4 @@ const deleteBook = async (req, res) => {
   res.status(204).end();
 };
 
-module.exports = { getBooks, getCategories, getBookById, getRelated, createBook, updateBook, deleteBook };
+module.exports = { getBooks, getCategories, getPublishers, getBookById, getRelated, createBook, updateBook, deleteBook };

@@ -47,8 +47,20 @@ ALTER TABLE books ADD COLUMN IF NOT EXISTS publisher      VARCHAR(150);
 ALTER TABLE books ADD COLUMN IF NOT EXISTS pages          INTEGER;
 ALTER TABLE books ADD COLUMN IF NOT EXISTS language       VARCHAR(50);
 ALTER TABLE books ADD COLUMN IF NOT EXISTS published_year INTEGER;
+-- Original price (MRP). When it is above price, the shop shows it crossed out with the % off.
+ALTER TABLE books ADD COLUMN IF NOT EXISTS mrp            NUMERIC(10,2) CHECK (mrp > 0);
 CREATE INDEX IF NOT EXISTS books_category_idx   ON books (category);
 CREATE INDEX IF NOT EXISTS books_created_at_idx ON books (created_at DESC);
+
+-- ---------- contact form messages ----------
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id         SERIAL PRIMARY KEY,
+  name       VARCHAR(100)  NOT NULL,
+  email      VARCHAR(255)  NOT NULL,
+  phone      VARCHAR(30),
+  message    TEXT          NOT NULL,
+  created_at TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
 
 -- ---------- cart ----------
 CREATE TABLE IF NOT EXISTS cart (
@@ -72,6 +84,7 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal             NUMERIC(10,2);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_cost        NUMERIC(10,2);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_method      VARCHAR(20);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method       VARCHAR(30);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS note                 VARCHAR(500); -- "Order special instructions" from the cart
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_name        VARCHAR(100);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_phone       VARCHAR(30);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_address     VARCHAR(255);

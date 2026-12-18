@@ -3,7 +3,7 @@ const HttpError = require("../utils/httpError");
 const { toCartItem } = require("../utils/serialize");
 
 const ITEM_SQL = `
-  SELECT c.id, c.book_id, c.quantity, b.title, b.author, b.category, b.image_url, b.price, b.stock
+  SELECT c.id, c.book_id, c.quantity, b.title, b.author, b.category, b.image_url, b.price, b.mrp, b.stock, b.language, b.published_year
     FROM cart c JOIN books b ON b.id = c.book_id`;
 
 const stockMessage = (book, inCart = 0) =>

@@ -71,6 +71,7 @@ app.use("/api/books", require("./routes/bookRoutes"));
 app.use("/api/cart", require("./routes/cartRoutes"));
 app.use("/api/orders", require("./routes/orderRoutes"));
 app.use("/api/admin", require("./routes/adminRoutes"));
+app.use("/api/contact", require("./routes/contactRoutes"));
 app.get("/api/payments/config", require("./controllers/paymentController").config);
 
 // 404 FOR UNKNOWN ROUTES

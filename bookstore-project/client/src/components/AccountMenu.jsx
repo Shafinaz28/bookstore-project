@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown } from "lucide-react";
+import { User } from "lucide-react";
 import useLogout from "../features/auth/useLogout";
 
-// "Hi, Name ▾" button with Profile / My orders / Manage books / Log out.
-export default function AccountMenu({ user }) {
+// Account icon that opens a menu with Profile / My orders / Manage books / Log out.
+export default function AccountMenu({ user, className }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const logout = useLogout();
@@ -28,14 +28,15 @@ export default function AccountMenu({ user }) {
   return (
     <div ref={ref} className="relative">
       <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
-        className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-slate-100">
-        <span className="hidden sm:inline">Hi, <b>{user.name.split(" ")[0]}</b></span>
-        <span className="sm:hidden font-semibold">Account</span>
-        <ChevronDown className={`h-4 w-4 transition ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+        aria-label={`Account menu for ${user.name}`} className={className}>
+        <User className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-40 mt-2 w-52 overflow-hidden rounded-lg bg-white py-1 text-sm shadow-lg ring-1 ring-slate-200">
-          <p className="truncate border-b px-4 py-2 text-xs text-slate-500">{user.email}</p>
+          <div className="border-b px-4 py-2">
+            <p className="truncate font-semibold">Hi, {user.name.split(" ")[0]}</p>
+            <p className="truncate text-xs text-slate-500">{user.email}</p>
+          </div>
           <Link role="menuitem" to="/profile" onClick={close} className={item}>My profile</Link>
           <Link role="menuitem" to="/orders" onClick={close} className={item}>My orders</Link>
           {user.role === "admin" && <Link role="menuitem" to="/admin" onClick={close} className={item}>Admin panel</Link>}

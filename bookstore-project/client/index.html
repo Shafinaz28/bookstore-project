@@ -4,9 +4,50 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>client</title>
+    <title>BookStore</title>
+    <!-- Loading screen: an open book turning its pages, shown until the app has started (see src/main.jsx). -->
+    <style>
+      #splash {
+        position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 22px; background: #fff;
+        transition: opacity 0.4s ease, visibility 0.4s ease;
+      }
+      #splash.hide { opacity: 0; visibility: hidden; }
+      #splash .book { position: relative; width: 120px; height: 84px; perspective: 600px; }
+      #splash .page {
+        position: absolute; top: 0; width: 56px; height: 76px; box-sizing: border-box;
+        background: #fff; border: 6px solid #0d2217;
+      }
+      #splash .left  { left: 4px;  border-radius: 8px 2px 2px 8px; }
+      #splash .right { right: 4px; border-radius: 2px 8px 8px 2px; }
+      /* The page that turns: hinged on the spine, flips from right to left. */
+      #splash .flip {
+        right: 4px; border-radius: 2px 8px 8px 2px; transform-origin: left center;
+        animation: splash-flip 1.2s ease-in-out infinite;
+      }
+      /* The cover under the pages. */
+      #splash .cover {
+        position: absolute; left: 0; right: 0; bottom: 0; height: 22px; box-sizing: border-box;
+        border: 6px solid #0d2217; border-top: 0; border-radius: 0 0 10px 10px;
+      }
+      #splash p { margin: 0; font: 600 13px/1 system-ui, sans-serif; letter-spacing: 0.2em; color: #0d2217; text-transform: uppercase; }
+      @keyframes splash-flip {
+        0%, 15% { transform: rotateY(0deg); }
+        85%, 100% { transform: rotateY(-180deg); }
+      }
+      @media (prefers-reduced-motion: reduce) { #splash .flip { animation: none; display: none; } }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Loading">
+      <div class="book" aria-hidden="true">
+        <div class="cover"></div>
+        <div class="page left"></div>
+        <div class="page right"></div>
+        <div class="page flip"></div>
+      </div>
+      <p>Loading</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

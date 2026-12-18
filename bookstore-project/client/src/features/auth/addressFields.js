@@ -8,8 +8,8 @@ export const ADDRESS_FIELDS = [
     check: (v) => v.trim().length >= 5 || "Enter the street and house number." },
   { name: "city", label: "City", autoComplete: "address-level2",
     check: (v) => v.trim().length >= 2 || "Enter a city." },
-  { name: "postalCode", label: "Postal code", autoComplete: "postal-code",
-    check: (v) => /^[A-Za-z0-9 -]{3,10}$/.test(v.trim()) || "Enter a postal code." },
+  { name: "postalCode", label: "PIN code", autoComplete: "postal-code",
+    check: (v) => /^[A-Za-z0-9 -]{3,10}$/.test(v.trim()) || "Enter a PIN code." },
 ];
 
 export const validateAddress = (form) =>

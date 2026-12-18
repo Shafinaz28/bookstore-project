@@ -12,7 +12,7 @@ const loadOne = async (id) => (await loadOrders(pool, { where: "o.id = $1", para
 // lower stock, empty the cart, and remember the address.
 // Card orders start as "pending_payment" and come back with a Stripe Checkout URL to send the customer to.
 const placeOrder = async (req, res) => {
-  const { shipping, shippingMethod, paymentMethod } = req.body;
+  const { shipping, shippingMethod, paymentMethod, note } = req.body;
   const userId = req.user.id;
   const payByCard = paymentMethod === "card";
   if (payByCard) payments.requireStripe();
@@ -36,10 +36,10 @@ const placeOrder = async (req, res) => {
 
     const { rows: [order] } = await client.query(
       `INSERT INTO orders (user_id, status, subtotal, shipping_cost, total_amount, shipping_method, payment_method,
-                           shipping_name, shipping_phone, shipping_address, shipping_city, shipping_postal_code)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+                           shipping_name, shipping_phone, shipping_address, shipping_city, shipping_postal_code, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
       [userId, payByCard ? "pending_payment" : "placed", subtotal, shippingCost, total, shippingMethod, paymentMethod,
-       shipping.name, shipping.phone, shipping.address, shipping.city, shipping.postalCode],
+       shipping.name, shipping.phone, shipping.address, shipping.city, shipping.postalCode, note],
     );
 
     for (const l of lines) {

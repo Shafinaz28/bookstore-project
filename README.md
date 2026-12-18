@@ -42,7 +42,7 @@ bookstore-project/
 ## Prerequisites
 
 - Node.js and npm
-- A running PostgreSQL server and a database for this project
+- A [Neon](https://neon.tech) PostgreSQL project
 - The required database tables (see below)
 
 ## Configure and run
@@ -59,19 +59,15 @@ bookstore-project/
    npm install
    ```
 
-3. Configure `server/.env` with your own local PostgreSQL connection details and a long, random JWT secret:
+3. Configure `server/.env` with your Neon connection string (Neon Dashboard → your project → Connect) and a long, random JWT secret:
 
    ```dotenv
    PORT=5000
-   DB_HOST=localhost
-   DB_PORT=5432
-   DB_USER=your_local_database_user
-   DB_PASSWORD=your_local_database_password
-   DB_NAME=your_bookstore_database
+   DATABASE_URL=postgresql://USER:PASSWORD@ep-xxxx-pooler.REGION.aws.neon.tech/neondb?sslmode=require
    JWT_SECRET=replace_with_a_long_random_secret
    ```
 
-   Use values appropriate to your machine. Never commit or share real credentials. If a real secret has already been exposed or committed, rotate it.
+   Never commit or share real credentials. If a real secret has already been exposed or committed, rotate it.
 
 4. Create the database tables described in [Database requirements](#database-requirements). The server checks that it can connect to PostgreSQL at startup, but the API needs the tables to exist when it runs queries.
 
@@ -217,7 +213,7 @@ Do not expose an unauthenticated admin-role update in a real application.
 
 ## Troubleshooting
 
-- **Database connection failed:** Confirm PostgreSQL is running and `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` match your local database.
+- **Database connection failed:** Confirm `DATABASE_URL` in `server/.env` matches the connection string in your Neon dashboard.
 - **Database relation/table does not exist:** Create the required schema and confirm the application is connected to the expected database.
 - **401 Unauthorized:** Log in again and send `Authorization: Bearer <token>`.
 - **403 Admin only:** The token belongs to a non-admin user; admin routes require an admin role.

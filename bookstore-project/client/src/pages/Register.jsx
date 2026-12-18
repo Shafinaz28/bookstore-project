@@ -12,7 +12,7 @@ export default function Register() {
   const from = location.state?.from;
   const redirectTo = from?.pathname ? from.pathname + (from.search || "") : "/";
 
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ name: "", email: location.state?.email || "", password: "", confirm: "" });
   const [mismatch, setMismatch] = useState(false);
   const loading = status === "loading";
 

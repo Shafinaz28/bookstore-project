@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { Link, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { logout, refreshUser, selectUser } from "./features/auth/authSlice";
 import { SESSION_EXPIRED_EVENT } from "./api/axios";
@@ -23,6 +23,11 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
+import { Blog, BlogPost, Brands, Faq } from "./pages/InfoPages";
+import Contact from "./pages/Contact";
+import { Compare, Wishlist } from "./pages/SavedLists";
+import AdminMessages from "./pages/admin/AdminMessages";
+import About from "./pages/About";
 import ManageBooks from "./pages/admin/ManageBooks";
 import BookForm from "./pages/admin/BookForm";
 import AdminLayout from "./pages/admin/AdminLayout";
@@ -35,8 +40,10 @@ export default function App() {
   const dispatch = useDispatch();
   const userId = useSelector(selectUser)?.id;
   const navigate = useNavigate();
-  // The home page lays out its own full-width bands; every other page sits in the centred column.
-  const fullWidth = useLocation().pathname === "/";
+  // These pages lay out their own full-width bands; every other page sits in the centred column.
+  const { pathname } = useLocation();
+  const checkout = pathname === "/checkout";
+  const fullWidth = ["/", "/brands", "/about", "/blog", "/faq", "/contact", "/wishlist", "/compare"].includes(pathname) || pathname.startsWith("/books/");
 
   // On page load, ask the server who is logged in (the login lives in an httpOnly cookie).
   useEffect(() => {
@@ -61,9 +68,14 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <Header />
+      {/* Checkout keeps to the essentials: just the logo, no menus or footer. */}
+      {checkout ? (
+        <header className="border-b border-slate-200 bg-white py-4 text-center">
+          <Link to="/" className="font-serif text-2xl font-semibold uppercase tracking-[0.06em] text-forest">BookStore</Link>
+        </header>
+      ) : <Header />}
       <CartDrawer />
-      <main className={fullWidth ? "w-full flex-1" : "mx-auto w-full max-w-7xl flex-1 px-4 py-8"}>
+      <main className={fullWidth || checkout ? "w-full flex-1" : "mx-auto w-full max-w-7xl flex-1 px-4 py-8"}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/books/:id" element={<BookDetails />} />
@@ -85,11 +97,20 @@ export default function App() {
             <Route path="books/new" element={<BookForm />} />
             <Route path="books/:id/edit" element={<BookForm />} />
             <Route path="customers" element={<AdminCustomers />} />
+            <Route path="messages" element={<AdminMessages />} />
           </Route>
+          <Route path="/brands" element={<Brands />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/blog" element={<Blog />} />
+          <Route path="/blog/:slug" element={<BlogPost />} />
+          <Route path="/faq" element={<Faq />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/wishlist" element={<Wishlist />} />
+          <Route path="/compare" element={<Compare />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      <Footer />
+      {!checkout && <Footer />}
     </div>
   );
 }

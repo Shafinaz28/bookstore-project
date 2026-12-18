@@ -1,5 +1,5 @@
 // Adds sample books and an admin account: npm run db:seed
-// - Books come from db/sample-books.json and are only added when the books table is empty.
+// - Books come from db/sample-books.json; ones already in the table (same title and author) are skipped.
 // - The admin is created from ADMIN_EMAIL / ADMIN_PASSWORD in .env, only if that email isn't taken.
 require("dotenv").config();
 const fs = require("fs");
@@ -9,23 +9,23 @@ const pool = require("../config/db");
 
 (async () => {
   try {
-    const { rows: [{ count }] } = await pool.query("SELECT COUNT(*)::int AS count FROM books");
-    if (count > 0) {
-      console.log(`ℹ️  ${count} books already exist; skipping sample books`);
-    } else {
-      const books = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "db", "sample-books.json"), "utf8"));
-      await pool.transaction(async (client) => {
-        for (const b of books) {
-          await client.query(
-            `INSERT INTO books (title, author, description, price, stock, category, image_url, publisher, pages, language, published_year, created_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-            [b.title, b.author, b.description, b.price, b.stock, b.category, b.image_url || null,
-             b.publisher || null, b.pages || null, b.language || null, b.published_year || null, b.created_at || new Date()],
-          );
-        }
-      });
-      console.log(`✅ Added ${books.length} sample books`);
-    }
+    // Adds each sample book that isn't in the table yet (same title and author), so running it again only adds new ones.
+    const books = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "db", "sample-books.json"), "utf8"));
+    const added = await pool.transaction(async (client) => {
+      let n = 0;
+      for (const b of books) {
+        const { rowCount } = await client.query(
+          `INSERT INTO books (title, author, description, price, mrp, stock, category, image_url, publisher, pages, language, published_year, created_at)
+           SELECT $1::text, $2::text, $3::text, $4::numeric, $5::numeric, $6::int, $7::text, $8::text, $9::text, $10::int, $11::text, $12::int, $13::timestamptz
+            WHERE NOT EXISTS (SELECT 1 FROM books WHERE lower(title) = lower($1) AND lower(author) = lower($2))`,
+          [b.title, b.author, b.description, b.price, b.mrp || null, b.stock, b.category, b.image_url || null,
+           b.publisher || null, b.pages || null, b.language || null, b.published_year || null, b.created_at || new Date()],
+        );
+        n += rowCount;
+      }
+      return n;
+    });
+    console.log(added ? `✅ Added ${added} sample books` : "ℹ️  All sample books are already in the database");
 
     const { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME = "Admin" } = process.env;
     if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {

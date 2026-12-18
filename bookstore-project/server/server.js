@@ -6,10 +6,6 @@ for (const key of ["JWT_SECRET"]) {
     process.exit(1);
   }
 }
-if (!process.env.DATABASE_URL && !process.env.DB_HOST) {
-  console.error("❌ Set DATABASE_URL (Neon connection string) or DB_HOST/DB_USER/... in .env");
-  process.exit(1);
-}
 
 const app = require("./app");
 const pool = require("./config/db");
@@ -19,7 +15,7 @@ const PORT = process.env.PORT || 5000;
 pool
   .query("SELECT 1")
   .then(() => {
-    console.log("✅ Connected to PostgreSQL");
+    console.log("✅ Connected to Neon PostgreSQL");
     const server = app.listen(PORT, () => console.log(`🚀 Server is running on http://localhost:${PORT}`));
 
     // Card orders whose customer left Stripe without paying (and no webhook arrived): settle every 5 minutes.

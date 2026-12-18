@@ -12,7 +12,7 @@ const toUser = (row) => ({
   address: row.address || null,
 });
 
-const toBook = (row) => ({ ...row, price: num(row.price) });
+const toBook = (row) => ({ ...row, price: num(row.price), mrp: num(row.mrp) });
 
 const toCartItem = (row) => ({
   id: row.id,
@@ -23,7 +23,10 @@ const toCartItem = (row) => ({
   category: row.category,
   image_url: row.image_url,
   price: num(row.price),
+  mrp: num(row.mrp),
   stock: row.stock,
+  language: row.language,
+  published_year: row.published_year,
 });
 
 const toOrder = (row, items = [], customer) => ({
@@ -35,6 +38,7 @@ const toOrder = (row, items = [], customer) => ({
   total: num(row.total_amount),
   shippingMethod: row.shipping_method,
   paymentMethod: row.payment_method,
+  note: row.note || null,
   shipping: row.shipping_name
     ? { name: row.shipping_name, phone: row.shipping_phone, address: row.shipping_address, city: row.shipping_city, postalCode: row.shipping_postal_code }
     : null,
